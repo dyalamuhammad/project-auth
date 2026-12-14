@@ -1,0 +1,15 @@
+# Environment
+.env
+.env.local
+
+# Backend
+backend/go.sum
+
+# Frontend
+frontend/.next
+frontend/node_modules
+frontend/package-lock.json
+
+# OS
+.DS_Store
+Thumbs.db
