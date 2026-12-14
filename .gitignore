@@ -1,5 +1,8 @@
 # Environment
 .env
+
+.next/
+*.exe
 .env.local
 
 # Backend
