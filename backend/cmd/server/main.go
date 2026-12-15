@@ -14,6 +14,8 @@ import (
 	"project-auth/internal/handler"
 	"project-auth/internal/middleware"
 	"project-auth/internal/store"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func main() {
@@ -30,7 +32,15 @@ func main() {
 		log.Fatalf("migration failed: %v", err)
 	}
 
-		st := store.New(pool)
+	st := store.New(pool)
+	adminHash, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPassword), bcrypt.DefaultCost)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := st.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminUsername, string(adminHash)); err != nil {
+		log.Fatalf("seed admin failed: %v", err)
+	}
+	adminH := handler.NewAdmin(st)
 	authH := handler.NewAuth(st, cfg.SessionTTL)
 
 	r := chi.NewRouter()
@@ -52,6 +62,11 @@ func main() {
 		r.Use(middleware.Auth(st))
 		r.Post("/auth/logout", authH.Logout)
 		r.Get("/me", authH.Me)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.RequireAdmin)
+			r.Get("/admin/users", adminH.ListUsers)
+			r.Post("/admin/users/{id}/logout", adminH.ForceLogout)
+		})
 	})
 
 	log.Printf("server listening on :%s", cfg.Port)

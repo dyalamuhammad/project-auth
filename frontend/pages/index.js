@@ -1,19 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useRouter } from "next/router";
+import { api } from "../lib/api";
 
 export default function Home() {
-  const [status, setStatus] = useState("loading...");
+  const router = useRouter();
 
   useEffect(() => {
-    fetch("/api/health")
-      .then((r) => r.json())
-      .then((d) => setStatus(d.status))
-      .catch(() => setStatus("error"));
+    api("/me")
+      .then(() => router.replace("/profile"))
+      .catch(() => router.replace("/login"));
   }, []);
 
-  return (
-    <main style={{ padding: 40, fontFamily: "sans-serif" }}>
-      <h1>Project Auth</h1>
-      <p>Backend status: {status}</p>
-    </main>
-  );
+  return null;
 }

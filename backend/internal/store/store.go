@@ -136,3 +136,53 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, tokenHash)
 	return err
 }
+
+// EnsureAdmin membuat akun admin jika belum ada (idempotent).
+// Kalau email/username sudah terpakai, tidak melakukan apa-apa.
+func (s *Store) EnsureAdmin(ctx context.Context, email, username, passwordHash string) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO users (email, username, password_hash, role)
+		 VALUES ($1, $2, $3, 'admin')
+		 ON CONFLICT DO NOTHING`,
+		email, username, passwordHash)
+	return err
+}
+
+type AdminUser struct {
+	User
+	ActiveSessions int `json:"active_sessions"`
+}
+
+// ListUsers mengembalikan semua user beserta jumlah sesi aktifnya.
+func (s *Store) ListUsers(ctx context.Context) ([]AdminUser, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT u.id::text, u.email, u.username, u.role, u.created_at,
+		        COUNT(s.id) FILTER (WHERE s.expires_at > now())
+		 FROM users u LEFT JOIN sessions s ON s.user_id = u.id
+		 GROUP BY u.id
+		 ORDER BY u.created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	users := []AdminUser{}
+	for rows.Next() {
+		var u AdminUser
+		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.Role, &u.CreatedAt, &u.ActiveSessions); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+// DeleteUserSessions menghapus SEMUA sesi milik satu user (force logout).
+// Mengembalikan jumlah sesi yang dihapus.
+func (s *Store) DeleteUserSessions(ctx context.Context, userID string) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id::text = $1`, userID)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
