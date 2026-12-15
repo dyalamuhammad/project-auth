@@ -186,3 +186,45 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID string) (int64, e
 	}
 	return tag.RowsAffected(), nil
 }
+
+type SessionInfo struct {
+	ID         string    `json:"id"`
+	UserAgent  string    `json:"user_agent"`
+	IP         string    `json:"ip"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	Current    bool      `json:"current"`
+}
+
+// ListSessions mengembalikan sesi aktif milik satu user.
+func (s *Store) ListSessions(ctx context.Context, userID, currentHash string) ([]SessionInfo, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id::text, user_agent, ip, created_at, last_seen_at, token_hash = $2
+		 FROM sessions
+		 WHERE user_id = $1 AND expires_at > now()
+		 ORDER BY created_at DESC`, userID, currentHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	list := []SessionInfo{}
+	for rows.Next() {
+		var si SessionInfo
+		if err := rows.Scan(&si.ID, &si.UserAgent, &si.IP, &si.CreatedAt, &si.LastSeenAt, &si.Current); err != nil {
+			return nil, err
+		}
+		list = append(list, si)
+	}
+	return list, rows.Err()
+}
+
+// DeleteSessionByID mencabut satu sesi, hanya jika milik user tersebut.
+func (s *Store) DeleteSessionByID(ctx context.Context, userID, sessionID string) (bool, error) {
+	tag, err := s.pool.Exec(ctx,
+		`DELETE FROM sessions WHERE id::text = $1 AND user_id = $2`, sessionID, userID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}

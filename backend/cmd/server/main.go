@@ -44,6 +44,12 @@ func main() {
 	authH := handler.NewAuth(st, cfg.SessionTTL)
 
 	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			req.Body = http.MaxBytesReader(w, req.Body, 1<<20) // 1 MB
+			next.ServeHTTP(w, req)
+		})
+	})
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		c, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -62,6 +68,8 @@ func main() {
 		r.Use(middleware.Auth(st))
 		r.Post("/auth/logout", authH.Logout)
 		r.Get("/me", authH.Me)
+		r.Get("/me/sessions", authH.Sessions)
+		r.Delete("/me/sessions/{id}", authH.RevokeSession)
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequireAdmin)
 			r.Get("/admin/users", adminH.ListUsers)

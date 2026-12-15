@@ -15,6 +15,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"project-auth/internal/store"
+	"unicode"
+
+	"project-auth/internal/ratelimit"
 )
 
 const CookieName = middleware.CookieName
@@ -22,12 +25,25 @@ const CookieName = middleware.CookieName
 var usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_]{3,32}$`)
 
 type Auth struct {
-	store *store.Store
-	ttl   time.Duration
+	store   *store.Store
+	ttl     time.Duration
+	limiter *ratelimit.Limiter
 }
 
 func NewAuth(s *store.Store, ttl time.Duration) *Auth {
-	return &Auth{store: s, ttl: ttl}
+	return &Auth{store: s, ttl: ttl, limiter: ratelimit.New(5, 15*time.Minute)}
+}
+
+func hasLetterAndDigit(s string) bool {
+	var letter, digit bool
+	for _, c := range s {
+		if unicode.IsLetter(c) {
+			letter = true
+		} else if unicode.IsDigit(c) {
+			digit = true
+		}
+	}
+	return letter && digit
 }
 
 func (h *Auth) Register(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +69,11 @@ func (h *Auth) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(in.Password) < 8 || len(in.Password) > 72 {
 		writeError(w, http.StatusBadRequest, "password must be 8-72 characters")
+		return
+	}
+
+	if !hasLetterAndDigit(in.Password) {
+		writeError(w, http.StatusBadRequest, "password must contain letters and digits")
 		return
 	}
 
@@ -83,15 +104,24 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.store.FindByLogin(r.Context(), strings.TrimSpace(in.Login))
+	key := strings.ToLower(strings.TrimSpace(in.Login))
+	if h.limiter.Blocked(key) {
+		w.Header().Set("Retry-After", "900")
+		writeError(w, http.StatusTooManyRequests, "too many failed attempts, try again later")
+		return
+	}
+
+	user, err := h.store.FindByLogin(r.Context(), key)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(in.Password)) != nil {
+		h.limiter.Fail(key)
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
+	h.limiter.Reset(key)
 
 	token, err := store.NewToken()
 	if err != nil {
