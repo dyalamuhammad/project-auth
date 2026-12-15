@@ -19,6 +19,9 @@ Sistem authentication untuk aplikasi internal tim kecil. Backend Go + PostgreSQL
 - Admin melihat jumlah sesi aktif tiap user
 - Rate limit login: 5 kali gagal per login dalam 15 menit (HTTP 429)
 - Validasi input (format email, username, password huruf+angka, batas body 1 MB)
+- UI responsif tanpa library tambahan (satu file CSS global): halaman login dan register berbentuk kartu, navbar dengan avatar dan badge role, serta pesan error dan sukses yang jelas
+- Halaman profil menampilkan sesi aktif dengan perangkat yang mudah dibaca (misalnya "Chrome di Windows") dan penanda "Sesi ini"
+- Halaman admin punya pencarian user (username atau email), badge role, dan tombol force logout yang nonaktif jika user tidak punya sesi aktif
 
 ## Cara menjalankan
 
@@ -62,6 +65,7 @@ Token dikirim lewat cookie `session` (httpOnly) atau header `Authorization: Bear
 - **Admin di-seed dari `.env`** secara idempotent (`ON CONFLICT DO NOTHING`).
 - **Frontend memproxy `/api/*` ke backend** (`next.config.js`), sehingga cookie same-origin.
 - Router `chi`, driver `pgx`, hashing `bcrypt`.
+- **Frontend tanpa library UI.** Styling memakai satu file CSS (`frontend/styles/globals.css`) agar dependensi minimal dan build Docker tetap ringan.
 
 ## Penggunaan AI
 
