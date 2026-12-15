@@ -3,7 +3,7 @@
 
 .next/
 *.exe
-.env.local
+.env
 
 # Frontend
 frontend/.next
