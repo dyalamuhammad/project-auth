@@ -1,4 +1,5 @@
-FROM golang:1.25-alpine AS build
+FROM golang:1.26-alpine AS build
+ENV GOTOOLCHAIN=auto
 WORKDIR /app
 COPY . .
 RUN go mod tidy && CGO_ENABLED=0 go build -o /server ./cmd/server

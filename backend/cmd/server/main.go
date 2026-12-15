@@ -7,8 +7,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"project-auth/internal/config"
 	"project-auth/internal/db"
+	"project-auth/internal/handler"
+	"project-auth/internal/store"
 )
 
 func main() {
@@ -25,8 +29,11 @@ func main() {
 		log.Fatalf("migration failed: %v", err)
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		st := store.New(pool)
+	authH := handler.NewAuth(st, cfg.SessionTTL)
+
+	r := chi.NewRouter()
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		c, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		status := "ok"
@@ -37,7 +44,9 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"status": status})
 	})
+	r.Post("/auth/register", authH.Register)
+	r.Post("/auth/login", authH.Login)
 
 	log.Printf("server listening on :%s", cfg.Port)
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, mux))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, r))
 }
