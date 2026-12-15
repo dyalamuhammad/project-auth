@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"project-auth/internal/middleware"
+
 	"golang.org/x/crypto/bcrypt"
 
 	"project-auth/internal/store"
 )
 
-const CookieName = "session"
+const CookieName = middleware.CookieName
 
 var usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_]{3,32}$`)
 

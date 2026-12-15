@@ -12,6 +12,7 @@ import (
 	"project-auth/internal/config"
 	"project-auth/internal/db"
 	"project-auth/internal/handler"
+	"project-auth/internal/middleware"
 	"project-auth/internal/store"
 )
 
@@ -46,6 +47,12 @@ func main() {
 	})
 	r.Post("/auth/register", authH.Register)
 	r.Post("/auth/login", authH.Login)
+
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.Auth(st))
+		r.Post("/auth/logout", authH.Logout)
+		r.Get("/me", authH.Me)
+	})
 
 	log.Printf("server listening on :%s", cfg.Port)
 	log.Fatal(http.ListenAndServe(":"+cfg.Port, r))
